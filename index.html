@@ -500,6 +500,7 @@ async function nbaSocialLoadFeed(){let posts=await nbaSocialFetch("feed_posts?se
 async function nbaSocialToggleLike(postId,liked){let st=Si||cs();await nbaSocialSyncProfile(st);let pid=nbaSocialPublicId(st);if(liked)await nbaSocialFetch("feed_likes?post_id=eq."+encodeURIComponent(postId)+"&liker_public_id=eq."+encodeURIComponent(pid),{method:"DELETE",headers:{Prefer:"return=minimal"}});else try{await nbaSocialFetch("feed_likes",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:{post_id:postId,liker_public_id:pid,owner:nbaCloudGetId(!0)}})}catch(e){if(!(e instanceof Error&&e.message.includes("409")))throw e}}
 async function nbaSocialAddComment(postId,bodyText){let st=Si||cs();await nbaSocialSyncProfile(st);await nbaSocialFetch("feed_comments",{method:"POST",headers:{"Content-Type":"application/json",Prefer:"return=minimal"},body:{post_id:postId,author_public_id:nbaSocialPublicId(st),author_nickname:nbaSocialNickname(st),body:String(bodyText||"").trim().slice(0,200),owner:nbaCloudGetId(!0)}})}
 async function nbaSocialLoadProfile(publicId){let rows=await nbaSocialFetch("player_profiles?public_id=eq."+encodeURIComponent(publicId)+"&select=public_id,nickname,total_value,grail_count,dex_count,dex_total,showcase,updated_at");return Array.isArray(rows)&&rows.length?rows[0]:null}
+async function nbaSocialLoadProfiles(){let rows=await nbaSocialFetch("player_profiles?select=public_id,nickname,total_value,grail_count,dex_count,dex_total,showcase,updated_at&dex_count=gt.0&order=dex_count.desc&limit=50");return Array.isArray(rows)?rows.filter((r)=>(r.dex_count||0)>0):[]}
 function nbaSocialCardInfo(snap){let pp=snap&&T1.get(snap.playerId);return{name:pp?pp.nameZh:(snap?snap.playerId:""),version:pp?(pp.versionLabel||""):"",variantLabel:y1[snap&&snap.variant]||(snap?snap.variant:""),ovr:snap?snap.ovr:"",serial:snap&&snap.serialNo&&snap.serialTotal?snap.serialNo+"/"+snap.serialTotal:"",colorA:pp?pp.colorA:"#232a4d",colorB:pp?pp.colorB:"#161b2e",grail:!!snap&&snap.variant==="grail"}}
 
 function cs(){if(Si)return Si;let raw=null;try{raw=localStorage.getItem(D0)}catch{nbaSaveHealth.storageOk=!1}
@@ -593,9 +594,9 @@ o.jsxs("div",{className:"mt-3 rounded-2xl bg-black/30 px-3 py-2.5",children:[
 o.jsxs("div",{className:"flex items-baseline justify-between",children:[o.jsx("span",{className:"text-xs font-black tracking-wide text-[var(--dim)]",children:"估值組成"}),o.jsx("span",{className:"font-display text-base text-[#f5c542]",children:ta(card.value)})]}),
 o.jsx("ul",{className:"mt-1.5 space-y-0.5 text-[13px]",children:card.valueFactors.map((f)=>o.jsxs("li",{className:"flex justify-between gap-3",children:[o.jsx("span",{className:"text-[var(--dim)]",children:f.label}),o.jsx("span",{className:"font-bold text-white/90",children:f.detail})]},f.label))})]})]})})}
 function SocialTab({state:e,setNotice:t}){let qc=Ea();
-let[nick,setNick]=j.useState(e.nickname||""),[showcaseIds,setShowcaseIds]=j.useState(e.showcaseIds||[]),[feed,setFeed]=j.useState(null),[feedErr,setFeedErr]=j.useState(""),[loading,setLoading]=j.useState(!0),[msg,setMsg]=j.useState(""),[busy,setBusy]=j.useState(!1),[commentText,setCommentText]=j.useState({}),[viewed,setViewed]=j.useState(null),[showPicker,setShowPicker]=j.useState(!1),[viewSnap,setViewSnap]=j.useState(null);
+let[nick,setNick]=j.useState(e.nickname||""),[showcaseIds,setShowcaseIds]=j.useState(e.showcaseIds||[]),[feed,setFeed]=j.useState(null),[feedErr,setFeedErr]=j.useState(""),[loading,setLoading]=j.useState(!0),[msg,setMsg]=j.useState(""),[busy,setBusy]=j.useState(!1),[commentText,setCommentText]=j.useState({}),[viewed,setViewed]=j.useState(null),[showPicker,setShowPicker]=j.useState(!1),[viewSnap,setViewSnap]=j.useState(null),[profiles,setProfiles]=j.useState([]),[showPlayers,setShowPlayers]=j.useState(!1);
 let myPublicId=e.publicId||nbaSocialPublicId(Si);
-let loadFeed=async()=>{setLoading(!0);try{let data=await nbaSocialLoadFeed();setFeed(data);setFeedErr("")}catch(err){setFeed(null);setFeedErr(err instanceof Error?err.message:"動態牆載入失敗")}setLoading(!1)};
+let loadFeed=async()=>{setLoading(!0);try{let data=await nbaSocialLoadFeed();setFeed(data);setFeedErr("")}catch(err){setFeed(null);setFeedErr(err instanceof Error?err.message:"動態牆載入失敗")}try{setProfiles(await nbaSocialLoadProfiles())}catch{setProfiles([])}setLoading(!1)};
 j.useEffect(()=>{nbaSocialSyncProfile().catch(()=>{});loadFeed()},[]);
 let saveProfile=async(nextShowcase)=>{setBusy(!0);try{let r=await Rt.updateProfile({nickname:nick,showcaseIds:nextShowcase||showcaseIds});setMsg("名片已更新"+(nbaSocialAvailable===!1?"（社交表尚未啟用，先存在本機與雲端存檔）":"，朋友在動態牆點你的名字就看得到展示櫃。"));if(t)t("玩家名片已更新");qc.invalidateQueries({queryKey:["state"]})}catch(err){setMsg(err instanceof Error?err.message:"名片更新失敗")}setBusy(!1)};
 let toggleShowcase=(cardId)=>{let next=showcaseIds.includes(cardId)?showcaseIds.filter((x)=>x!==cardId):showcaseIds.length>=5?null:[...showcaseIds,cardId];if(!next){setMsg("展示櫃最多五張，先取消一張再換。");return}setShowcaseIds(next)};
@@ -608,6 +609,7 @@ let candidates=[...favCards,...selected.filter((c)=>!c.favorite)];
 let likePost=async(post,liked)=>{try{await nbaSocialToggleLike(post.id,liked);await loadFeed()}catch(err){setMsg(err instanceof Error?err.message:"按讚失敗")}};
 let sendComment=async(post)=>{let body=(commentText[post.id]||"").trim();if(!body)return;try{await nbaSocialAddComment(post.id,body);setCommentText({...commentText,[post.id]:""});await loadFeed()}catch(err){setMsg(err instanceof Error?err.message:"留言失敗")}};
 let viewProfile=async(publicId)=>{try{let prof=await nbaSocialLoadProfile(publicId);if(prof)setViewed(prof);else setMsg("找不到這位玩家的名片。")}catch(err){setMsg(err instanceof Error?err.message:"名片載入失敗")}};
+let otherPlayers=profiles.filter((pp)=>pp.public_id!==myPublicId&&(pp.dex_count||0)>0);
 let statBox=(label,value)=>o.jsxs("div",{className:"min-w-0 flex-1 rounded-xl bg-black/30 px-2 py-2 text-center",children:[o.jsx("p",{className:"truncate text-sm font-black text-white",children:value}),o.jsx("p",{className:"text-[11px] font-bold text-[var(--dim)]",children:label})]});
 return o.jsxs("div",{children:[
 o.jsxs("section",{className:"rounded-2xl bg-[var(--surface)] p-4","aria-label":"我的玩家名片",children:[
@@ -634,6 +636,16 @@ o.jsx("p",{className:"truncate text-[11px] font-bold text-[var(--dim)]",children
 o.jsxs("p",{className:"mt-0.5 truncate text-[11px] font-black "+(c.variant==="grail"?"text-[#ffe08a]":"text-white/85"),children:[y1[c.variant]||c.variant,c.serialNo&&c.serialTotal?" "+c.serialNo+"/"+c.serialTotal:""]})]},c.id)})})
 :o.jsx("p",{className:"mt-2 rounded-xl bg-black/30 px-3 py-3 text-sm font-bold leading-relaxed text-[var(--dim)]",children:"還沒有最愛卡。先去收藏頁點卡片上的愛心，把想展示的卡加入最愛，再回來這裡挑。"})]}),
 msg&&o.jsx("p",{role:"status",className:"mt-3 text-sm font-bold text-[#7be2a8]",children:msg})]}),
+otherPlayers.length>0&&o.jsxs("section",{className:"mt-4 rounded-2xl bg-[var(--surface)] p-4","aria-label":"其他玩家",children:[
+o.jsxs("button",{type:"button",onClick:()=>setShowPlayers(!showPlayers),"aria-expanded":showPlayers,className:"flex w-full items-center justify-between gap-2 text-left",children:[
+o.jsxs("span",{className:"font-display text-base",children:["其他玩家 ",o.jsx("span",{className:"text-sm font-black text-[var(--dim)]",children:"（"+otherPlayers.length+" 位）"})]}),
+o.jsx("span",{className:"rounded-lg border border-[var(--border)] px-2.5 py-1.5 text-xs font-black",children:showPlayers?"收合 ▲":"展開 ▼"})]}),
+showPlayers&&o.jsxs("div",{children:[
+o.jsx("p",{className:"mt-1 text-xs text-[var(--dim)]",children:"點名字看他的名片與展示櫃。"}),
+o.jsx("div",{className:"mt-2.5 flex flex-wrap gap-2",children:otherPlayers.map((pp)=>o.jsxs("button",{type:"button",onClick:()=>viewProfile(pp.public_id),className:"rounded-xl bg-black/30 px-3 py-2 text-left",style:{boxShadow:"inset 0 0 0 1px rgba(255,255,255,.08)"},children:[
+o.jsx("span",{className:"block text-sm font-black text-[#ffb37a]",children:pp.nickname||"未命名玩家"}),
+o.jsxs("span",{className:"block text-[11px] font-bold text-[var(--dim)]",children:["◆ 天價 ",pp.grail_count||0," 張 · 圖鑑 ",pp.dex_count||0,"/",pp.dex_total||1012," · 價值 ",ta(pp.total_value||0)]})]},pp.public_id))})]})]}),
+
 viewed&&o.jsxs("section",{className:"mt-4 rounded-2xl bg-[var(--surface)] p-4","aria-label":"玩家名片",children:[
 o.jsxs("div",{className:"flex items-center justify-between gap-2",children:[
 o.jsx("h3",{className:"font-display text-base",children:viewed.nickname||"未命名玩家"}),
